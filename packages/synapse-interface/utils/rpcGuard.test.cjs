@@ -1,9 +1,11 @@
 const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
 const test = require('node:test')
-const vm = require('node:vm')
-const ts = require('typescript')
+
+require('ts-node').register({
+  transpileOnly: true,
+  compilerOptions: { module: 'CommonJS' },
+})
+const { handleRpc, handleRpcSession } = require('./rpcGuard.ts')
 
 const origin = 'https://synapse.hypercall.xyz'
 const cookie = '__Host-synapse-rpc=signed-session'
@@ -36,38 +38,13 @@ const setup = (guard, upstream = new Response('{"result":"0x1"}')) => {
     ADMIN_RPC_BYPASS: 'operator',
     SYNAPSE_RPC_GUARD: guard && { fetch: guard },
   }
-  const modules = {
-    '@cloudflare/next-on-pages': { getRequestContext: () => ({ env }) },
+  const send = async (...args) => {
+    sent.push(new Request(...args))
+    return upstream
   }
-  const load = (filename) => {
-    const source = fs.readFileSync(path.join(__dirname, filename), 'utf8')
-    const { outputText } = ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2020,
-      },
-    })
-    const exports = {}
-    vm.runInNewContext(outputText, {
-      exports,
-      require: (id) => modules[id],
-      URL,
-      Request,
-      Response,
-      Headers,
-      Uint8Array,
-      TextDecoder,
-      fetch: async (...args) => {
-        sent.push(new Request(...args))
-        return upstream
-      },
-    })
-    return exports
-  }
-  modules['@/utils/rpcGuard'] = load('rpcGuard.ts')
   return {
-    rpc: load('../pages/api/rpc/[chainId].ts').default,
-    session: load('../pages/api/rpc-session.ts').default,
+    rpc: (req) => handleRpc(req, env, send),
+    session: (req) => handleRpcSession(req, env),
     sent,
   }
 }
