@@ -138,6 +138,14 @@ guard decision, the proxy denies ordinary RPCs and the client can try its
 public fallback providers. Run `npm run test:rpc` in this directory to exercise
 the handlers and transports with synthetic data.
 
+Before routing visitors to `synapse.hypercall.xyz`, verify the deployed
+[app](pages/_app.tsx) excludes both production hostnames from session replay.
+Keep that exclusion in any rollback build. If an older build lacks it, remove
+the bridge redirect first, verify that `bridge.synapseprotocol.com` serves the
+app, then take the new hostname off Pages. Confirm that the new host cannot
+serve the app, including for visitors with a cached redirect, before restoring
+the older build.
+
 ## SYN bridging
 
 SYN uses the existing bridge UI for Ethereum ↔ HyperEVM and Ethereum → HyperCore. Select **Hyperliquid** for HyperCore (non-EVM routing identifier `1337`); HyperEVM is `999`. HyperCore SYN uses its native 16-byte token ID and 8-decimal amounts. HyperCore recipients must already be activated. SYN uses the composer in one source transaction, while USDC retains its Arbitrum deposit flow. Module pauses can target `SYN`, including destination `1337`. See the [SDK integration notes](../sdk-router/README.md#syn-bridging) for quote units, fees, and tracking.
