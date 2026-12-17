@@ -14,6 +14,8 @@ const request = (route, body, extraHeaders = {}) =>
     method: body == null ? 'GET' : 'POST',
     headers: {
       origin,
+      referer: origin + '/?private=omit',
+      'content-encoding': 'identity',
       'content-type': 'application/json',
       'cf-connecting-ip': '192.0.2.10',
       'x-synapse-client-ip': 'not-the-edge',
@@ -83,6 +85,8 @@ test('only the guard sees the session, and only Goldsky gets provider credential
   assert.equal(checked.headers.get('x-synapse-client-ip'), '192.0.2.10')
   assert.equal(checked.headers.get('cookie'), cookie)
   assert.equal(checked.headers.get('origin'), origin)
+  assert.equal(checked.headers.get('content-encoding'), 'identity')
+  assert.equal(checked.headers.has('referer'), false)
   for (const name of [
     'authorization',
     'x-admin-bypass',

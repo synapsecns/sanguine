@@ -56,10 +56,9 @@ export const callRpcGuard = async (
   const headers = new Headers()
   for (const name of [
     'origin',
-    'referer',
     'user-agent',
-    'sec-fetch-site',
     'content-type',
+    'content-encoding',
   ]) {
     const value = req.headers.get(name)
     if (value) headers.set(name, value)
