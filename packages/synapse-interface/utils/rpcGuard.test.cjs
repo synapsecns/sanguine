@@ -27,7 +27,7 @@ const request = (route, body, extraHeaders = {}) =>
   })
 
 // Load the actual edge handlers with stand-ins for the two outgoing transports.
-const setup = (guard) => {
+const setup = (guard, upstream = new Response('{"result":"0x1"}')) => {
   const sent = []
   const env = {
     GOLDSKY_RPC_SECRET: 'provider',
@@ -57,7 +57,7 @@ const setup = (guard) => {
       TextDecoder,
       fetch: async (...args) => {
         sent.push(new Request(...args))
-        return new Response('{"result":"0x1"}')
+        return upstream
       },
     })
     return exports
@@ -92,10 +92,22 @@ test('only the guard sees the session, and only Goldsky gets provider credential
   }
   assert.equal(sent.length, 1)
   assert.equal(sent[0].url, 'https://edge.goldsky.com/standard/evm/1')
+  assert.equal(sent[0].redirect, 'manual')
   assert.deepEqual(await sent[0].json(), JSON.parse(rpcBody))
   assert.equal(sent[0].headers.get('x-erpc-secret-token'), 'provider')
   assert.equal(sent[0].headers.has('cookie'), false)
   assert.equal(sent[0].headers.has('authorization'), false)
+})
+
+test('reject provider redirects without forwarding credentials to a new destination', async () => {
+  const { rpc, sent } = setup(
+    () => new Response(null, { status: 204 }),
+    Response.redirect('https://other.example/', 307)
+  )
+  const response = await rpc(request('/api/rpc/1', rpcBody))
+  assert.equal(response.status, 502)
+  assert.equal(response.headers.has('location'), false)
+  assert.equal(sent.length, 1)
 })
 
 test('fail closed for missing, failed, or unexpected guard replies and forward denials', async () => {

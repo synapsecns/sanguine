@@ -53,8 +53,12 @@ const handler = async (req: Request) => {
       'X-ERPC-Secret-Token': secret,
     },
     body,
-    redirect: 'error',
+    // Never send provider credentials to a redirect target.
+    redirect: 'manual',
   })
+  if (resp.status >= 300 && resp.status < 400) {
+    return new Response('RPC provider unavailable', { status: 502 })
+  }
 
   return new Response(resp.body, {
     status: resp.status,
