@@ -18,6 +18,7 @@ import { SegmentAnalyticsProvider } from '@/contexts/SegmentAnalyticsProvider'
 import { UserProvider } from '@/contexts/UserProvider'
 import { BackgroundListenerProvider } from '@/contexts/BackgroundListenerProvider'
 import CustomToaster from '@/components/toast'
+import { RpcSession } from '@/components/RpcSession'
 import { SynapseProvider } from '@/utils/providers/SynapseProvider'
 import { wagmiConfig } from '@/wagmiConfig'
 import { supportedChains } from '@/constants/chains/supportedChains'
@@ -49,6 +50,7 @@ function App({ Component, pageProps }: AppProps) {
       <Head>
         <title>Synapse Protocol</title>
       </Head>
+      <RpcSession />
       <NextIntlClientProvider
         locale={router.locale}
         timeZone="UTC"
