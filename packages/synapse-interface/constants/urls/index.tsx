@@ -8,7 +8,7 @@ let SYNAPSE_BASE_URL = ''
 if (process?.env?.NODE_ENV === 'development') {
   SYNAPSE_BASE_URL = 'http://localhost:3000'
 } else {
-  SYNAPSE_BASE_URL = 'https://synapseprotocol.com'
+  SYNAPSE_BASE_URL = 'https://synapse.hypercall.xyz'
 }
 
 export { SYNAPSE_BASE_URL }
@@ -38,7 +38,7 @@ export const STAKE_SYN_FOR_CX_URL = 'https://cortexprotocol.com/agents/convert'
 /** Synapse Social Links */
 export const DISCORD_URL = 'https://discord.gg/Z2K8yNzfE'
 export const TELEGRAM_URL = 'https://t.me/synapseprotocol'
-export const FORUM_URL = 'https://common.xyz/cortex-dao'
+export const FORUM_URL = 'https://governance.hypercall.xyz/'
 export const TWITTER_URL = 'https://twitter.com/SynapseProtocol'
 export const GITHUB_URL = 'https://github.com/synapsecns'
 export const MEDIUM_URL = 'https://synapseprotocol.medium.com/'
