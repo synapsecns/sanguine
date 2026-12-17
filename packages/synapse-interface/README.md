@@ -123,6 +123,21 @@ Accepts `SynapseRFQ`, `SynapseBridge`, `SynapseCCTP`, or `SYN`.
 2. Include the new locale in the `LanguageSelector`.
 3. Populate `/messages/{locale.json}` translations for the new locale. The keys in this should match `en-US.json`. See some of the other language files for reference.
 
+## Bridge RPC sessions
+
+Before releasing the interface, bind the private verification Worker to
+`sanguine-fe` as [a Pages service binding](https://developers.cloudflare.com/pages/functions/bindings/#service-bindings)
+named `SYNAPSE_RPC_GUARD`. Deploy the Worker first and redeploy Pages after
+adding the binding. Keep the provider secret in Pages. Turnstile verification
+and session signing run only in the Worker.
+
+The [session component](components/RpcSession.tsx) checks the same-origin
+[session endpoint](pages/api/rpc-session.ts) and requests a challenge when
+needed. Browser RPCs use the resulting secure, host-only cookie. Without a
+guard decision, the proxy denies ordinary RPCs and the client can try its
+public fallback providers. Run `npm run test:rpc` in this directory to exercise
+the handlers and transports with synthetic data.
+
 ## SYN bridging
 
 SYN uses the existing bridge UI for Ethereum ↔ HyperEVM and Ethereum → HyperCore. Select **Hyperliquid** for HyperCore (non-EVM routing identifier `1337`); HyperEVM is `999`. HyperCore SYN uses its native 16-byte token ID and 8-decimal amounts. HyperCore recipients must already be activated. SYN uses the composer in one source transaction, while USDC retains its Arbitrum deposit flow. Module pauses can target `SYN`, including destination `1337`. See the [SDK integration notes](../sdk-router/README.md#syn-bridging) for quote units, fees, and tracking.
