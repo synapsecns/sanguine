@@ -18,14 +18,17 @@ import { SegmentAnalyticsProvider } from '@/contexts/SegmentAnalyticsProvider'
 import { UserProvider } from '@/contexts/UserProvider'
 import { BackgroundListenerProvider } from '@/contexts/BackgroundListenerProvider'
 import CustomToaster from '@/components/toast'
+import { RpcSession } from '@/components/RpcSession'
 import { SynapseProvider } from '@/utils/providers/SynapseProvider'
 import { wagmiConfig } from '@/wagmiConfig'
 import { supportedChains } from '@/constants/chains/supportedChains'
 
-// only initialize when in the browser
+// Session replay is for staging only. Keep both production hostnames excluded
+// while the original bridge and the new site are serving traffic.
 if (
   typeof window !== 'undefined' &&
-  !location.hostname.match('synapseprotocol.com')
+  !/(^|\.)synapseprotocol\.com$/.test(location.hostname) &&
+  !/(^|\.)synapse\.hypercall\.xyz$/.test(location.hostname)
 ) {
   LogRocket.init('npdhrc/synapse-staging', {
     mergeIframes: true,
@@ -47,6 +50,7 @@ function App({ Component, pageProps }: AppProps) {
       <Head>
         <title>Synapse Protocol</title>
       </Head>
+      <RpcSession />
       <NextIntlClientProvider
         locale={router.locale}
         timeZone="UTC"

@@ -44,6 +44,8 @@ function loadTransports(origin) {
 
 for (const origin of [
   'https://bridge.synapseprotocol.com',
+  'https://synapse.hypercall.xyz',
+  'https://www.synapse.hypercall.xyz',
   'https://preview.example',
   'http://localhost:3000',
 ]) {
