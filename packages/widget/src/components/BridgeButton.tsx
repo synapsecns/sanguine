@@ -1,8 +1,9 @@
 import { useCallback, useContext } from 'react'
-import { Chain } from 'types'
+import type { BridgeProps, Chain } from 'types'
 import { Web3Context } from 'providers/Web3Provider'
 
 import { Tooltip } from '@/components/ui/Tooltip'
+import { BitpontUsdcFunding } from '@/components/BitpontUsdcFunding'
 import { useBridgeState } from '@/state/slices/bridge/hooks'
 import { switchNetwork } from '@/utils/actions/switchNetwork'
 import { useValidations } from '@/hooks/useValidations'
@@ -13,6 +14,7 @@ import {
 
 interface BridgeButtonProps {
   originChain: Chain
+  usdcFundingProvider?: BridgeProps['usdcFundingProvider']
   isValidQuote: boolean
   handleApprove: () => any
   handleBridge: () => any
@@ -23,6 +25,7 @@ interface BridgeButtonProps {
 
 export const BridgeButton = ({
   originChain,
+  usdcFundingProvider,
   isValidQuote,
   handleApprove,
   handleBridge,
@@ -34,7 +37,7 @@ export const BridgeButton = ({
 
   const { connectedAddress, provider } = web3Context.web3Provider
 
-  const { originChainId } = useBridgeState()
+  const { originChainId, originToken } = useBridgeState()
 
   const { hasEnoughBalance, isInputValid, onSelectedChain, isApproved } =
     useValidations()
@@ -110,7 +113,7 @@ export const BridgeButton = ({
     )
   }
   if (!hasEnoughBalance) {
-    return (
+    const disabledSend = (
       <Tooltip
         hoverText="Amount may not exceed available balance"
         positionStyles={tooltipPositionStyle}
@@ -119,6 +122,24 @@ export const BridgeButton = ({
           Send
         </button>
       </Tooltip>
+    )
+    if (
+      usdcFundingProvider !== 'bitpont' ||
+      !isInputValid ||
+      !isValidQuote ||
+      isApprovalPending ||
+      isBridgePending
+    ) {
+      return disabledSend
+    }
+    return (
+      <>
+        {disabledSend}
+        <BitpontUsdcFunding
+          chainId={originChainId}
+          tokenAddress={originToken?.addresses?.[originChainId]}
+        />
+      </>
     )
   }
   if (!isInputValid) {

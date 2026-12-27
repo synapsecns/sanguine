@@ -27,7 +27,9 @@ const originChain = {
   name: 'Ethereum',
 } as any
 
-const renderBridgeButton = () => {
+const renderBridgeButton = (
+  props: Partial<React.ComponentProps<typeof BridgeButton>> = {}
+) => {
   return render(
     <Web3Context.Provider
       value={{
@@ -48,6 +50,7 @@ const renderBridgeButton = () => {
         isApprovalPending={false}
         isBridgePending={false}
         isBridgePaused={false}
+        {...props}
       />
     </Web3Context.Provider>
   )
@@ -80,6 +83,92 @@ describe('BridgeButton', () => {
 
   afterEach(() => {
     jest.clearAllMocks()
+  })
+
+  describe('optional USDC funding', () => {
+    const selectOrigin = (id: number, address: string) => {
+      ;(useBridgeState as jest.Mock).mockReturnValue({
+        originChainId: id,
+        originToken: { symbol: 'USDC', addresses: { [id]: address } },
+      })
+    }
+
+    beforeEach(() => {
+      selectOrigin(8453, '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913')
+      ;(useValidations as jest.Mock).mockReturnValue({
+        hasEnoughBalance: false,
+        isInputValid: true,
+        onSelectedChain: true,
+      })
+    })
+
+    it('keeps Send disabled and separates external review from approval and bridging', () => {
+      const handleApprove = jest.fn()
+      const handleBridge = jest.fn()
+      renderBridgeButton({
+        usdcFundingProvider: 'bitpont',
+        handleApprove,
+        handleBridge,
+      })
+
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+      fireEvent.click(screen.getByText(/Need USDC on Base/))
+      expect(screen.getByText(/Fees may apply/)).toBeVisible()
+      const links = screen.getAllByRole('link')
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        'https://www.bitpont.com/swap/base/eth/usdc/',
+        'https://www.bitpont.com/bridge/solana/usdc/base/usdc/',
+      ])
+      links.forEach((link) => {
+        expect(link).toHaveAttribute('target', '_blank')
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+      })
+      expect(handleApprove).not.toHaveBeenCalled()
+      expect(handleBridge).not.toHaveBeenCalled()
+    })
+
+    it('does not advertise funding by default', () => {
+      renderBridgeButton()
+      expect(screen.queryByText(/Bitpont/)).not.toBeInTheDocument()
+    })
+
+    it.each([
+      { hasEnoughBalance: true },
+      { isInputValid: false },
+      { onSelectedChain: false },
+    ])('requires a valid shortfall on the connected chain %p', (state) => {
+      ;(useValidations as jest.Mock).mockReturnValue({
+        hasEnoughBalance: false,
+        isInputValid: true,
+        onSelectedChain: true,
+        ...state,
+      })
+      renderBridgeButton({ usdcFundingProvider: 'bitpont' })
+      expect(screen.queryByText(/Bitpont/)).not.toBeInTheDocument()
+    })
+
+    it.each([
+      { isValidQuote: false },
+      { isBridgePaused: true },
+      { isApprovalPending: true },
+      { isBridgePending: true },
+    ])('suppresses links during %p', (props) => {
+      renderBridgeButton({ usdcFundingProvider: 'bitpont', ...props })
+      expect(screen.queryByText(/Bitpont/)).not.toBeInTheDocument()
+    })
+
+    it.each([
+      [8453, '0x0000000000000000000000000000000000000000'],
+      [137, '0x2791bca1f2de4661ed88a30c99a7a9449aa84174'],
+      [1, '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'],
+    ] as const)(
+      'checks the contract as well as chain %i',
+      (chainId, address) => {
+        selectOrigin(chainId, address)
+        renderBridgeButton({ usdcFundingProvider: 'bitpont' })
+        expect(screen.queryByText(/Bitpont/)).not.toBeInTheDocument()
+      }
+    )
   })
 
   it('disables Approve & Sign when an ERC20 route cannot cover the native bridge fee', () => {

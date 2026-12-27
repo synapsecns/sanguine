@@ -8,6 +8,7 @@ import {
 } from 'react'
 import {
   type BridgeableToken,
+  type BridgeProps,
   type Chain,
   type CustomThemeVariables,
 } from 'types'
@@ -32,7 +33,7 @@ import {
   setProtocolName,
 } from '@/state/slices/bridge/reducer'
 import { useBridgeState } from '@/state/slices/bridge/hooks'
-import { setIsWalletPending } from '@/state/slices/wallet/reducer'
+import { FetchState, setIsWalletPending } from '@/state/slices/wallet/reducer'
 import {
   fetchAndStoreAllowance,
   fetchAndStoreTokenBalances,
@@ -80,6 +81,7 @@ interface WidgetProps {
   targetTokens?: BridgeableToken[]
   targetChainIds?: number[]
   protocolName?: string
+  usdcFundingProvider?: BridgeProps['usdcFundingProvider']
 }
 
 const formatReceiptAmount = (
@@ -99,6 +101,7 @@ export const Widget = ({
   targetChainIds,
   targetTokens,
   protocolName,
+  usdcFundingProvider,
 }: WidgetProps) => {
   const dispatch = useAppDispatch()
   const currentSDKRequestID = useRef(0)
@@ -150,7 +153,7 @@ export const Widget = ({
 
   const { bridgeQuote, isLoading } = useBridgeQuoteState()
   const { isInputValid, hasValidSelections } = useValidations()
-  const { isWalletPending } = useWalletState()
+  const { isWalletPending, balancesFetchStatus } = useWalletState()
   const tokenBalance = useCurrentTokenBalance()
 
   const { bridgeTxnStatus } = useBridgeTransactionState()
@@ -470,6 +473,16 @@ export const Widget = ({
     isCurrentRequestedQuote &&
     hasMatchingConnectedQuote
 
+  // The disabled balance state also covers empty inputs and pending balance reads.
+  const canOfferFunding =
+    balancesFetchStatus === FetchState.VALID &&
+    tokenBalance.rawBalance != null &&
+    !isWalletPending &&
+    !isLoading &&
+    inputAmount === debouncedInputAmount &&
+    hasValidSelections &&
+    bridgeQuote?.outputAmount > 0n
+
   const destinationValue = useMemo(() => {
     if (isLoading) {
       return '...'
@@ -610,6 +623,9 @@ export const Widget = ({
         />
         <BridgeButton
           originChain={CHAINS_BY_ID[originChainId]}
+          usdcFundingProvider={
+            canOfferFunding ? usdcFundingProvider : undefined
+          }
           isValidQuote={isValidBridgeQuote}
           handleApprove={executeApproval}
           handleBridge={executeBridge}

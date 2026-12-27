@@ -69,6 +69,9 @@ export interface BridgeProps {
   /* Custom name prop for consumer protocol */
   protocolName?: string
 
+  /** Optional, user-initiated external funding for a confirmed USDC shortfall. */
+  usdcFundingProvider?: 'bitpont'
+
   /* Supress Consumer browser console errors */
   hideConsoleErrors?: boolean
 }
