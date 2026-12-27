@@ -44,7 +44,10 @@ jest.mock('@/hooks/useThemeVariables')
 jest.mock('@/state/slices/bridgeTransaction/hooks')
 jest.mock('@/state/slices/approveTransaction/hooks')
 jest.mock('@/components/Receipt', () => ({ Receipt: () => null }))
-jest.mock('@/components/BridgeButton', () => ({ BridgeButton: () => null }))
+jest.mock('@/components/BridgeButton', () => ({
+  BridgeButton: ({ usdcFundingProvider }: { usdcFundingProvider?: string }) =>
+    usdcFundingProvider ? <span>{usdcFundingProvider}</span> : null,
+}))
 jest.mock('@/components/AvailableBalance', () => ({
   AvailableBalance: (props: unknown) => mockAvailableBalance(props),
 }))
@@ -255,6 +258,40 @@ describe('Widget quote refresh wiring', () => {
     jest.useRealTimers()
     jest.restoreAllMocks()
     jest.clearAllMocks()
+  })
+
+  it('only offers funding for the connected wallet and current origin chain', () => {
+    mockQuoteState.bridgeQuote = createQuote()
+    const renderFunding = () => (
+      <Web3Context.Provider
+        value={{
+          web3Provider: {
+            connectedAddress: '0xAB',
+            networkId: 1,
+            signer: null,
+            provider: null,
+          },
+          setWeb3Provider: jest.fn() as any,
+        }}
+      >
+        <Widget customTheme={{} as any} usdcFundingProvider="bitpont" />
+      </Web3Context.Provider>
+    )
+    mockWalletState.balancesFetchStatus = 'valid'
+    const view = render(renderFunding())
+    expect(screen.queryByText('bitpont')).toBeNull()
+    mockWalletState.balanceRequest = { address: '0xcd', chainId: 1 }
+    view.rerender(renderFunding())
+    expect(screen.queryByText('bitpont')).toBeNull()
+    mockWalletState.balanceRequest = { address: '0xab', chainId: 8453 }
+    view.rerender(renderFunding())
+    expect(screen.queryByText('bitpont')).toBeNull()
+    mockWalletState.balanceRequest = { address: '0xab', chainId: 1 }
+    view.rerender(renderFunding())
+    expect(screen.getByText('bitpont')).toBeInTheDocument()
+    mockWalletState.balancesFetchStatus = 'loading'
+    view.rerender(renderFunding())
+    expect(screen.queryByText('bitpont')).toBeNull()
   })
 
   it('keeps manual input above the native safe max available to the user', () => {

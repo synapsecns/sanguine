@@ -91,7 +91,8 @@ Ethereum, Base, Arbitrum or Optimism. Omit the prop to keep the default behavior
 The user can review an ETH swap or a USDC bridge from Solana in a separate tab.
 Bitpont is a third party and may charge fees. No wallet address, amount or
 quote data is included in the links. Funding does not submit the Synapse
-transaction. Check the updated balance and quote before continuing.
+transaction. After receiving USDC, reload the page to fetch the new balance
+and review a fresh bridge quote before continuing.
 
 `hideConsoleErrors`
 Boolean to enable suppressing Synapse (SDK, Widget) console.error messages in your consumer app's browser. If not provided, defaults to logging error messages.

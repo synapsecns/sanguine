@@ -153,7 +153,8 @@ export const Widget = ({
 
   const { bridgeQuote, isLoading } = useBridgeQuoteState()
   const { isInputValid, hasValidSelections } = useValidations()
-  const { isWalletPending, balancesFetchStatus } = useWalletState()
+  const { isWalletPending, balanceRequest, balancesFetchStatus } =
+    useWalletState()
   const tokenBalance = useCurrentTokenBalance()
 
   const { bridgeTxnStatus } = useBridgeTransactionState()
@@ -476,6 +477,9 @@ export const Widget = ({
   // The disabled balance state also covers empty inputs and pending balance reads.
   const canOfferFunding =
     balancesFetchStatus === FetchState.VALID &&
+    !!connectedAddress &&
+    balanceRequest?.address.toLowerCase() === connectedAddress.toLowerCase() &&
+    balanceRequest.chainId === originChainId &&
     tokenBalance.rawBalance != null &&
     !isWalletPending &&
     !isLoading &&

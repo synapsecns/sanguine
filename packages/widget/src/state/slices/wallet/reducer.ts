@@ -12,6 +12,7 @@ export enum FetchState {
 
 export interface WalletState {
   balances: TokenBalance[]
+  balanceRequest?: { requestId: string; address: string; chainId: number }
   balancesFetchStatus: FetchState
   balancesFetchError?: any
   allowance: string
@@ -40,20 +41,26 @@ export const walletSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchAndStoreTokenBalances.pending, (state) => {
+      .addCase(fetchAndStoreTokenBalances.pending, (state, action) => {
+        const { requestId, arg } = action.meta
+        // A previous wallet or network may still have a balance call in flight.
+        state.balanceRequest = {
+          requestId,
+          address: arg.address,
+          chainId: arg.chainId,
+        }
         state.balances = []
         state.balancesFetchStatus = FetchState.LOADING
         state.balancesFetchError = null
       })
-      .addCase(
-        fetchAndStoreTokenBalances.fulfilled,
-        (state, action: PayloadAction<TokenBalance[]>) => {
-          state.balances = action.payload
-          state.balancesFetchStatus = FetchState.VALID
-          state.balancesFetchError = null
-        }
-      )
+      .addCase(fetchAndStoreTokenBalances.fulfilled, (state, action) => {
+        if (state.balanceRequest?.requestId !== action.meta.requestId) return
+        state.balances = action.payload
+        state.balancesFetchStatus = FetchState.VALID
+        state.balancesFetchError = null
+      })
       .addCase(fetchAndStoreTokenBalances.rejected, (state, action) => {
+        if (state.balanceRequest?.requestId !== action.meta.requestId) return
         state.balancesFetchError = action.payload
         state.balancesFetchStatus = FetchState.INVALID
       })

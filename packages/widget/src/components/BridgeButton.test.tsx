@@ -114,6 +114,9 @@ describe('BridgeButton', () => {
       expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
       fireEvent.click(screen.getByText(/Need USDC on Base/))
       expect(screen.getByText(/Fees may apply/)).toBeVisible()
+      expect(
+        screen.getByText(/reload this page to refresh your balance/)
+      ).toBeVisible()
       const links = screen.getAllByRole('link')
       expect(links.map((link) => link.getAttribute('href'))).toEqual([
         'https://www.bitpont.com/swap/base/eth/usdc/',

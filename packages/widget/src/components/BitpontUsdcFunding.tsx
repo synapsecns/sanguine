@@ -33,7 +33,8 @@ export const BitpontUsdcFunding = ({
         Need USDC on {network.name}? Review options on Bitpont
       </summary>
       <p>
-        External service. Fees may apply. Return here to review your bridge.
+        External service. Fees may apply. After receiving USDC, reload this page
+        to refresh your balance and review a new bridge quote.
       </p>
       <div className="flex flex-col gap-1">
         <a
