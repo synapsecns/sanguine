@@ -95,8 +95,7 @@ Bitpont is a third party and may charge fees. No wallet address, amount or
 quote data is included in the links. Funding does not submit the Synapse
 transaction. After receiving USDC, choose **Refresh balance and quote** to
 repeat the widget's normal balance and quote reads without losing the entered
-amount. This button never approves or submits a transfer. If a read fails,
-reload the page and check the new balance before continuing.
+amount. This button never approves or submits a transfer. If a read fails, the funding section and refresh control disappear without a message while Send remains disabled; reload the page and check the new balance before continuing.
 
 `hideConsoleErrors`
 Boolean to enable suppressing Synapse (SDK, Widget) console.error messages in your consumer app's browser. If not provided, defaults to logging error messages.
