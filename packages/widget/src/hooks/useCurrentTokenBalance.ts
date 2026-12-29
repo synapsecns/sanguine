@@ -9,10 +9,17 @@ export const useCurrentTokenBalance = () => {
   const web3Context = useContext(Web3Context)
   const { connectedAddress } = web3Context.web3Provider
   const { originChainId, originToken } = useBridgeState()
-  const { balances } = useWalletState()
+  const { balances, balanceRequest } = useWalletState()
 
   return useMemo(() => {
-    if (!Array.isArray(balances) || !originToken || !originChainId) {
+    if (
+      !Array.isArray(balances) ||
+      !originToken ||
+      !originChainId ||
+      !connectedAddress ||
+      balanceRequest?.address?.toLowerCase() !== connectedAddress.toLowerCase() ||
+      balanceRequest.chainId !== originChainId
+    ) {
       return {
         rawBalance: null,
         parsedBalance: null,
@@ -35,5 +42,5 @@ export const useCurrentTokenBalance = () => {
         decimals,
       }
     }
-  }, [balances, originToken, originChainId, connectedAddress])
+  }, [balances, balanceRequest, originToken, originChainId, connectedAddress])
 }
