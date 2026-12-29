@@ -3,12 +3,16 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { BridgeButton } from '@/components/BridgeButton'
 import { useNativeFeeValidation } from '@/hooks/useNativeFeeValidation'
 import { useValidations } from '@/hooks/useValidations'
+import { useBridgeQuoteState } from '@/state/slices/bridgeQuote/hooks'
+import { useWalletState } from '@/state/slices/wallet/hooks'
 import { useBridgeState } from '@/state/slices/bridge/hooks'
 import { Web3Context } from '@/providers/Web3Provider'
 
 jest.mock('@/hooks/useValidations')
 jest.mock('@/hooks/useNativeFeeValidation')
 jest.mock('@/state/slices/bridge/hooks')
+jest.mock('@/state/slices/bridgeQuote/hooks')
+jest.mock('@/state/slices/wallet/hooks')
 jest.mock('@/utils/actions/switchNetwork', () => ({
   switchNetwork: jest.fn(),
 }))
@@ -86,6 +90,21 @@ describe('BridgeButton', () => {
   })
 
   describe('optional USDC funding', () => {
+    const setNativeBalance = (balance: string | bigint, chainId = 8453) => {
+      ;(useWalletState as jest.Mock).mockReturnValue({
+        balances: [
+          {
+            token: {
+              addresses: {
+                [chainId]: '0x0000000000000000000000000000000000000000',
+              },
+            },
+            balance,
+          },
+        ],
+      })
+    }
+
     const selectOrigin = (id: number, address: string) => {
       ;(useBridgeState as jest.Mock).mockReturnValue({
         originChainId: id,
@@ -94,6 +113,10 @@ describe('BridgeButton', () => {
     }
 
     beforeEach(() => {
+      ;(useBridgeQuoteState as jest.Mock).mockReturnValue({
+        bridgeQuote: { nativeFee: 100n },
+      })
+      setNativeBalance('200')
       selectOrigin(8453, '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913')
       ;(useValidations as jest.Mock).mockReturnValue({
         hasEnoughBalance: false,
@@ -105,18 +128,25 @@ describe('BridgeButton', () => {
     it('keeps Send disabled and separates external review from approval and bridging', () => {
       const handleApprove = jest.fn()
       const handleBridge = jest.fn()
+      const onRefreshFunding = jest.fn()
       renderBridgeButton({
         usdcFundingProvider: 'bitpont',
         handleApprove,
         handleBridge,
+        onRefreshFunding,
       })
 
       expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
       fireEvent.click(screen.getByText(/Need USDC on Base/))
       expect(screen.getByText(/Fees may apply/)).toBeVisible()
-      expect(
-        screen.getByText(/reload this page to refresh your balance/)
-      ).toBeVisible()
+      expect(screen.getByText(/keep ETH for gas/)).toBeVisible()
+      const refresh = screen.getByRole('button', {
+        name: 'Refresh balance and quote',
+      })
+      expect(refresh).toHaveAttribute('type', 'button')
+      expect(onRefreshFunding).not.toHaveBeenCalled()
+      fireEvent.click(refresh)
+      expect(onRefreshFunding).toHaveBeenCalledTimes(1)
       const links = screen.getAllByRole('link')
       expect(links.map((link) => link.getAttribute('href'))).toEqual([
         'https://www.bitpont.com/swap/base/eth/usdc/',
@@ -128,6 +158,24 @@ describe('BridgeButton', () => {
       })
       expect(handleApprove).not.toHaveBeenCalled()
       expect(handleBridge).not.toHaveBeenCalled()
+    })
+
+    it.each(['0', '-1', 'not-an-amount', '99', 100n])(
+      'keeps the Solana route but hides a swap without spare ETH (%s)',
+      (balance) => {
+        setNativeBalance(balance)
+        renderBridgeButton({ usdcFundingProvider: 'bitpont' })
+        fireEvent.click(screen.getByText(/Need USDC on Base/))
+        expect(screen.queryByText(/Swap ETH/)).toBeNull()
+        expect(screen.getByText(/Bridge USDC from Solana/)).toBeVisible()
+      }
+    )
+
+    it('does not spend an ETH balance on another network', () => {
+      setNativeBalance('200', 1)
+      renderBridgeButton({ usdcFundingProvider: 'bitpont' })
+      fireEvent.click(screen.getByText(/Need USDC on Base/))
+      expect(screen.queryByText(/Swap ETH/)).toBeNull()
     })
 
     it('does not advertise funding by default', () => {

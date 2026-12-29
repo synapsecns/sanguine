@@ -1,3 +1,9 @@
+import { ZeroAddress } from 'ethers'
+
+import { useBridgeQuoteState } from '@/state/slices/bridgeQuote/hooks'
+import { useWalletState } from '@/state/slices/wallet/hooks'
+import { parseBigIntValue } from '@/utils/parseBigIntValue'
+
 // Pin both the network and native USDC contract. Some widget assets share
 // a symbol with a different token (for example, bridged USDC on Polygon).
 const nativeUsdc: Record<number, { name: string; address: string }> = {
@@ -19,13 +25,25 @@ const nativeUsdc: Record<number, { name: string; address: string }> = {
 export const BitpontUsdcFunding = ({
   chainId,
   tokenAddress,
+  onRefresh,
 }: {
   chainId: number
   tokenAddress?: string
+  onRefresh?: () => void
 }) => {
+  const { balances } = useWalletState()
+  const { bridgeQuote } = useBridgeQuoteState()
   const network = nativeUsdc[chainId]
   if (!network || tokenAddress?.toLowerCase() !== network.address) return null
 
+  // The ETH used to pay the quoted native fee cannot also fund the swap.
+  const nativeBalance = parseBigIntValue(
+    balances?.find(
+      (entry) => entry?.token?.addresses?.[chainId] === ZeroAddress
+    )?.balance
+  )
+  const canSwap =
+    nativeBalance !== null && nativeBalance > bridgeQuote.nativeFee
   const slug = network.name.toLowerCase()
   return (
     <details className="text-sm">
@@ -33,18 +51,21 @@ export const BitpontUsdcFunding = ({
         Need USDC on {network.name}? Review options on Bitpont
       </summary>
       <p>
-        External service. Fees may apply. After receiving USDC, reload this page
-        to refresh your balance and review a new bridge quote.
+        External service. Fees may apply. Receive USDC in your own wallet and
+        keep ETH for gas and the bridge fee. Return here to refresh your balance
+        and review a new bridge quote.
       </p>
       <div className="flex flex-col gap-1">
-        <a
-          className="underline"
-          href={`https://www.bitpont.com/swap/${slug}/eth/usdc/`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Swap ETH for USDC on {network.name} ↗
-        </a>
+        {canSwap && (
+          <a
+            className="underline"
+            href={`https://www.bitpont.com/swap/${slug}/eth/usdc/`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Swap ETH for USDC on {network.name} ↗
+          </a>
+        )}
         <a
           className="underline"
           href={`https://www.bitpont.com/bridge/solana/usdc/${slug}/usdc/`}
@@ -53,6 +74,11 @@ export const BitpontUsdcFunding = ({
         >
           Bridge USDC from Solana to {network.name} ↗
         </a>
+        {onRefresh && (
+          <button type="button" className="underline" onClick={onRefresh}>
+            Refresh balance and quote
+          </button>
+        )}
       </div>
     </details>
   )

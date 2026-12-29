@@ -225,8 +225,7 @@ export const Widget = ({
     }
   }, [dispatch, inputAmount])
 
-  /** Fetch token balances when signer/address connected */
-  useEffect(() => {
+  const refreshBalances = useCallback(() => {
     if (!signer && !originChainProvider) return
     if (originChainId && allTokens && connectedAddress) {
       dispatch(
@@ -238,7 +237,16 @@ export const Widget = ({
         })
       )
     }
-  }, [originChainId, allTokens, connectedAddress, signer, originChainProvider])
+  }, [
+    dispatch,
+    originChainId,
+    allTokens,
+    connectedAddress,
+    signer,
+    originChainProvider,
+  ])
+
+  useEffect(refreshBalances, [refreshBalances])
 
   /** Fetch and store token allowance */
   useEffect(() => {
@@ -485,7 +493,13 @@ export const Widget = ({
     !isLoading &&
     inputAmount === debouncedInputAmount &&
     hasValidSelections &&
+    hasMatchingReceiptQuoteSelection &&
     bridgeQuote?.outputAmount > 0n
+
+  const refreshFunding = () => {
+    refreshBalances()
+    void fetchAndStoreBridgeQuote()
+  }
 
   const destinationValue = useMemo(() => {
     if (isLoading) {
@@ -629,6 +643,11 @@ export const Widget = ({
           originChain={CHAINS_BY_ID[originChainId]}
           usdcFundingProvider={
             canOfferFunding ? usdcFundingProvider : undefined
+          }
+          onRefreshFunding={
+            canOfferFunding && (originChainProvider || signer)
+              ? refreshFunding
+              : undefined
           }
           isValidQuote={isValidBridgeQuote}
           handleApprove={executeApproval}

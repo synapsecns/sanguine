@@ -45,8 +45,18 @@ jest.mock('@/state/slices/bridgeTransaction/hooks')
 jest.mock('@/state/slices/approveTransaction/hooks')
 jest.mock('@/components/Receipt', () => ({ Receipt: () => null }))
 jest.mock('@/components/BridgeButton', () => ({
-  BridgeButton: ({ usdcFundingProvider }: { usdcFundingProvider?: string }) =>
-    usdcFundingProvider ? <span>{usdcFundingProvider}</span> : null,
+  BridgeButton: ({
+    usdcFundingProvider,
+    onRefreshFunding,
+  }: {
+    usdcFundingProvider?: string
+    onRefreshFunding?: () => void
+  }) =>
+    usdcFundingProvider ? (
+      <button disabled={!onRefreshFunding} onClick={onRefreshFunding}>
+        {usdcFundingProvider}
+      </button>
+    ) : null,
 }))
 jest.mock('@/components/AvailableBalance', () => ({
   AvailableBalance: (props: unknown) => mockAvailableBalance(props),
@@ -290,6 +300,67 @@ describe('Widget quote refresh wiring', () => {
     view.rerender(renderFunding())
     expect(screen.getByText('bitpont')).toBeInTheDocument()
     mockWalletState.balancesFetchStatus = 'loading'
+    view.rerender(renderFunding())
+    expect(screen.queryByText('bitpont')).toBeNull()
+  })
+
+  it('refreshes both the current wallet and the quote without clearing the input', () => {
+    const originProvider = { _network: { chainId: 1 } }
+    ;(useSynapseContext as jest.Mock).mockReturnValue({
+      synapseSDK: {},
+      synapseProviders: [originProvider],
+    })
+    mockWalletState.balancesFetchStatus = 'valid'
+    mockWalletState.balanceRequest = { address: '0xab', chainId: 1 }
+    const renderFunding = () => (
+      <Web3Context.Provider
+        value={{
+          web3Provider: {
+            connectedAddress: '0xAB',
+            networkId: 1,
+            signer: null,
+            provider: null,
+          },
+          setWeb3Provider: jest.fn() as any,
+        }}
+      >
+        <Widget customTheme={{} as any} usdcFundingProvider="bitpont" />
+      </Web3Context.Provider>
+    )
+    const view = render(renderFunding())
+    fireEvent.change(screen.getByPlaceholderText('0'), {
+      target: { value: '2' },
+    })
+    act(() => {
+      jest.advanceTimersByTime(300)
+    })
+    mockQuoteState.bridgeQuote = createQuote({
+      requestId: 1,
+      quoteAddress: '0xAB',
+      tx: { to: '0x01', data: '0x02' },
+    })
+    view.rerender(renderFunding())
+    fetchAndStoreTokenBalancesMock.mockClear()
+    fetchBridgeQuoteMock.mockClear()
+    fireEvent.click(screen.getByText('bitpont'))
+    expect(fetchAndStoreTokenBalancesMock).toHaveBeenCalledTimes(1)
+    expect(fetchAndStoreTokenBalancesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: '0xAB',
+        chainId: 1,
+        signerOrProvider: originProvider,
+      })
+    )
+    expect(fetchBridgeQuoteMock).toHaveBeenCalledTimes(1)
+    expect(fetchBridgeQuoteMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        connectedAddress: '0xAB',
+        debouncedInputAmount: '2',
+        requestId: 2,
+      })
+    )
+    expect(screen.getByDisplayValue('2')).toBeInTheDocument()
+    mockWalletState.balancesFetchStatus = 'invalid'
     view.rerender(renderFunding())
     expect(screen.queryByText('bitpont')).toBeNull()
   })

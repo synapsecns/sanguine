@@ -88,11 +88,15 @@ A short name for users of the widget to identify the protocol. Optional. If not 
 Set `usdcFundingProvider="bitpont"` on `Bridge` to offer optional funding links
 when a connected wallet has too little native USDC for a current quote on
 Ethereum, Base, Arbitrum or Optimism. Omit the prop to keep the default behavior.
-The user can review an ETH swap or a USDC bridge from Solana in a separate tab.
+The user can review a USDC bridge from Solana in a separate tab. An ETH
+swap appears only when the wallet has more ETH on the source network than
+the quoted native bridge fee. Users still need to reserve gas for both steps.
 Bitpont is a third party and may charge fees. No wallet address, amount or
 quote data is included in the links. Funding does not submit the Synapse
-transaction. After receiving USDC, reload the page to fetch the new balance
-and review a fresh bridge quote before continuing.
+transaction. After receiving USDC, choose **Refresh balance and quote** to
+repeat the widget's normal balance and quote reads without losing the entered
+amount. This button never approves or submits a transfer. If a read fails,
+reload the page and check the new balance before continuing.
 
 `hideConsoleErrors`
 Boolean to enable suppressing Synapse (SDK, Widget) console.error messages in your consumer app's browser. If not provided, defaults to logging error messages.

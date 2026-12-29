@@ -15,6 +15,7 @@ import {
 interface BridgeButtonProps {
   originChain: Chain
   usdcFundingProvider?: BridgeProps['usdcFundingProvider']
+  onRefreshFunding?: () => void
   isValidQuote: boolean
   handleApprove: () => any
   handleBridge: () => any
@@ -26,6 +27,7 @@ interface BridgeButtonProps {
 export const BridgeButton = ({
   originChain,
   usdcFundingProvider,
+  onRefreshFunding,
   isValidQuote,
   handleApprove,
   handleBridge,
@@ -138,6 +140,7 @@ export const BridgeButton = ({
         <BitpontUsdcFunding
           chainId={originChainId}
           tokenAddress={originToken?.addresses?.[originChainId]}
+          onRefresh={onRefreshFunding}
         />
       </>
     )
