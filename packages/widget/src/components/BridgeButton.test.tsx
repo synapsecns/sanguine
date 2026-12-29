@@ -222,6 +222,46 @@ describe('BridgeButton', () => {
     )
   })
 
+  it.each([
+    { ownerAddress: '0xdef' },
+    { chainId: 8453 },
+    { tokenAddress: '0x456' },
+    { spenderAddress: '0x789' },
+  ])('blocks both actions for an old allowance %p', (previous) => {
+    const token = { addresses: { 1: '0x123' }, decimals: { 1: 6 } }
+    ;(useValidations as jest.Mock).mockImplementation(
+      jest.requireActual('@/hooks/useValidations').useValidations
+    )
+    ;(useBridgeState as jest.Mock).mockReturnValue({
+      originToken: token,
+      originChainId: 1,
+      debouncedInputAmount: '1',
+    })
+    ;(useBridgeQuoteState as jest.Mock).mockReturnValue({
+      bridgeQuote: { routerAddress: '0xabc' },
+    })
+    ;(useWalletState as jest.Mock).mockReturnValue({
+      balances: [{ token, balance: 1000000n }],
+      balanceRequest: { address: '0xabc', chainId: 1 },
+      allowance: '1.0',
+      allowanceRequest: {
+        ownerAddress: '0xabc',
+        chainId: 1,
+        tokenAddress: '0x123',
+        spenderAddress: '0xabc',
+        ...previous,
+      },
+    })
+    const handleApprove = jest.fn()
+    const handleBridge = jest.fn()
+    renderBridgeButton({ handleApprove, handleBridge })
+    const button = screen.getByRole('button')
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    expect(handleApprove).not.toHaveBeenCalled()
+    expect(handleBridge).not.toHaveBeenCalled()
+  })
+
   it('disables Approve & Sign when an ERC20 route cannot cover the native bridge fee', () => {
     ;(useNativeFeeValidation as jest.Mock).mockReturnValue({
       hasEnoughNativeBalanceForQuoteFee: false,
