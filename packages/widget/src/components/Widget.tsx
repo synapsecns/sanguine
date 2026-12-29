@@ -1,6 +1,7 @@
 import {
   useMemo,
   useEffect,
+  useLayoutEffect,
   useContext,
   useCallback,
   useRef,
@@ -249,7 +250,7 @@ export const Widget = ({
   useEffect(refreshBalances, [refreshBalances])
 
   /** Fetch and store token allowance */
-  useEffect(() => {
+  const refreshAllowance = useCallback(() => {
     if (
       connectedAddress &&
       originToken?.addresses[originChainId] !== ZeroAddress &&
@@ -266,11 +267,50 @@ export const Widget = ({
       )
     }
   }, [
-    originToken?.routeSymbol,
+    dispatch,
+    originToken,
+    originChainProvider,
+    provider,
     originChainId,
     connectedAddress,
     bridgeQuote?.routerAddress,
   ])
+
+  useEffect(refreshAllowance, [refreshAllowance])
+
+  // An old transaction can finish after a new wallet's balance read starts.
+  // Never let its completion create a newer request for the previous wallet.
+  const reads = {
+    address: connectedAddress?.toLowerCase(),
+    originChainId,
+    networkId,
+    token: originToken?.addresses[originChainId],
+    spender: bridgeQuote?.routerAddress,
+    refreshBalances,
+    refreshAllowance,
+  }
+  const activeReads = useRef<typeof reads | null>(null)
+  useLayoutEffect(() => {
+    activeReads.current = reads
+    return () => {
+      activeReads.current = null
+    }
+  })
+
+  const refreshAfterConfirmation = (kind: 'approval' | 'bridge') => {
+    const current = activeReads.current
+    if (
+      !current?.address ||
+      current.address !== reads.address ||
+      current.originChainId !== reads.originChainId ||
+      current.networkId !== reads.networkId
+    )
+      return
+    if (kind === 'bridge') current.refreshBalances()
+    if (current.token === reads.token && current.spender === reads.spender) {
+      current.refreshAllowance()
+    }
+  }
 
   const fetchAndStoreBridgeQuote = useCallback(async () => {
     currentSDKRequestID.current += 1
@@ -380,15 +420,7 @@ export const Widget = ({
 
       /** Fetch allowance on successful approval tx */
       if (tx?.payload?.hash || tx?.payload?.transactionHash) {
-        dispatch(
-          fetchAndStoreAllowance({
-            spenderAddress: bridgeQuote?.routerAddress,
-            ownerAddress: connectedAddress,
-            chainId: originChainId,
-            token: originToken,
-            provider: originChainProvider ?? provider,
-          })
-        )
+        refreshAfterConfirmation('approval')
       }
     } catch (error) {
       console.error(`[Synapse Widget] Error while approving token: `, error)
@@ -430,23 +462,7 @@ export const Widget = ({
 
         /** Fetch balance/allowance on successful bridge tx */
         if (tx?.txHash) {
-          dispatch(
-            fetchAndStoreTokenBalances({
-              address: connectedAddress,
-              chainId: originChainId,
-              tokens: allTokens,
-              signerOrProvider: originChainProvider ?? signer,
-            })
-          )
-          dispatch(
-            fetchAndStoreAllowance({
-              spenderAddress: bridgeQuote?.routerAddress,
-              ownerAddress: connectedAddress,
-              chainId: originChainId,
-              token: originToken,
-              provider: originChainProvider ?? provider,
-            })
-          )
+          refreshAfterConfirmation('bridge')
         }
       }
     } catch (error) {
