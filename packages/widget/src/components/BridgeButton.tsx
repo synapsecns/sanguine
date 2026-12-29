@@ -157,7 +157,7 @@ export const BridgeButton = ({
       </Tooltip>
     )
   }
-  if (!isValidQuote) {
+  if (!isValidQuote || isApproved === undefined) {
     return (
       <button className={buttonClassName} style={buttonStyle} disabled>
         Send
