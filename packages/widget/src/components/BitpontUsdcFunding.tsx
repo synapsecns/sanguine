@@ -74,6 +74,14 @@ export const BitpontUsdcFunding = ({
         >
           Bridge USDC from Solana to {network.name} ↗
         </a>
+        <a
+          className="underline"
+          href={`https://www.bitpont.com/bridge/evm-56/usdc/${slug}/usdc/`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Bridge Binance-Peg USDC from BNB Smart Chain to {network.name} ↗
+        </a>
         {onRefresh && (
           <button type="button" className="underline" onClick={onRefresh}>
             Refresh balance and quote

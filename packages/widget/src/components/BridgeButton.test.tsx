@@ -151,6 +151,7 @@ describe('BridgeButton', () => {
       expect(links.map((link) => link.getAttribute('href'))).toEqual([
         'https://www.bitpont.com/swap/base/eth/usdc/',
         'https://www.bitpont.com/bridge/solana/usdc/base/usdc/',
+        'https://www.bitpont.com/bridge/evm-56/usdc/base/usdc/',
       ])
       links.forEach((link) => {
         expect(link).toHaveAttribute('target', '_blank')
