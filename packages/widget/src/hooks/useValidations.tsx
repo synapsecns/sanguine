@@ -3,6 +3,7 @@ import { ZeroAddress } from 'ethers'
 import { Web3Context } from 'providers/Web3Provider'
 
 import { useBridgeState } from '@/state/slices/bridge/hooks'
+import { useBridgeQuoteState } from '@/state/slices/bridgeQuote/hooks'
 import { checkExists } from '@/utils/checkExists'
 import { useCurrentTokenBalance } from '@/hooks/useCurrentTokenBalance'
 import { stringToBigInt } from '@/utils/stringToBigInt'
@@ -13,7 +14,7 @@ export const useValidations = (): {
   hasValidSelections: boolean
   hasEnoughBalance: boolean
   isInputValid: boolean
-  isApproved: boolean
+  isApproved: boolean | undefined
   onSelectedChain: boolean
 } => {
   const {
@@ -24,12 +25,13 @@ export const useValidations = (): {
     destinationToken,
   } = useBridgeState()
 
-  const { balances, allowance } = useWalletState()
+  const { allowance, allowanceRequest } = useWalletState()
+  const { bridgeQuote } = useBridgeQuoteState()
 
   const currentTokenBalance = useCurrentTokenBalance()
 
   const web3Context = useContext(Web3Context)
-  const { networkId } = web3Context.web3Provider
+  const { networkId, connectedAddress } = web3Context.web3Provider
 
   const hasValidSelections: boolean = useMemo(() => {
     return Boolean(
@@ -50,7 +52,7 @@ export const useValidations = (): {
       )
       return Boolean(BigInt(currentTokenBalance.rawBalance) >= formattedInput)
     }
-  }, [balances, debouncedInputAmount, originToken, destinationToken])
+  }, [currentTokenBalance, debouncedInputAmount])
 
   const isInputValid: boolean = useMemo(() => {
     if (debouncedInputAmount === '') return false
@@ -62,24 +64,43 @@ export const useValidations = (): {
     return networkId === originChainId
   }, [originChainId, networkId])
 
-  const formattedInputAmount: bigint = useMemo(() => {
-    return stringToBigInt(
-      debouncedInputAmount ?? '0',
-      originToken?.decimals[originChainId]
-    )
-  }, [debouncedInputAmount, originToken])
+  const tokenAddress = originToken?.addresses[originChainId]
+  const decimals = originToken?.decimals[originChainId]
+  const spenderAddress = bridgeQuote?.routerAddress
+  const isApproved = useMemo(() => {
+    if (tokenAddress === ZeroAddress) return true
 
-  const isApproved: boolean = useMemo(() => {
-    if (originToken?.addresses[originChainId] === ZeroAddress) {
-      return true
-    }
-    if (!checkExists(allowance)) return true
-    if (!formattedInputAmount) return true
-    return (
-      formattedInputAmount <=
-      stringToBigInt(allowance, originToken?.decimals[originChainId])
+    // The selection can change before the effect starts the next read.
+    // Unknown allowance must enable neither Send nor Approve.
+    if (
+      !connectedAddress ||
+      !tokenAddress ||
+      !spenderAddress ||
+      !allowanceRequest ||
+      allowanceRequest.ownerAddress?.toLowerCase() !==
+        connectedAddress.toLowerCase() ||
+      allowanceRequest.chainId !== originChainId ||
+      allowanceRequest.tokenAddress?.toLowerCase() !==
+        tokenAddress.toLowerCase() ||
+      allowanceRequest.spenderAddress?.toLowerCase() !==
+        spenderAddress.toLowerCase() ||
+      !checkExists(allowance)
     )
-  }, [formattedInputAmount, allowance, originToken, originChainId])
+      return undefined
+
+    const amount = stringToBigInt(debouncedInputAmount, decimals)
+    if (!amount || amount < 0n) return undefined
+    return amount <= stringToBigInt(allowance, decimals)
+  }, [
+    allowance,
+    allowanceRequest,
+    connectedAddress,
+    debouncedInputAmount,
+    decimals,
+    originChainId,
+    spenderAddress,
+    tokenAddress,
+  ])
 
   return {
     hasValidSelections,

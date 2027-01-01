@@ -21,6 +21,7 @@ export const Bridge = ({
   targetChainIds,
   targetTokens,
   protocolName,
+  usdcFundingProvider,
   hideConsoleErrors,
 }: BridgeProps) => {
   if (!web3Provider) {
@@ -42,6 +43,7 @@ export const Bridge = ({
               targetChainIds={targetChainIds}
               targetTokens={targetTokens}
               protocolName={protocolName}
+              usdcFundingProvider={usdcFundingProvider}
             />
           </BackgroundListenerProvider>
         </Provider>

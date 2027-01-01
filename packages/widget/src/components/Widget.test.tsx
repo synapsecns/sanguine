@@ -22,10 +22,17 @@ import {
 import { useSynapseContext } from '@/providers/SynapseProvider'
 import { Web3Context } from '@/providers/Web3Provider'
 import { useMaintenance } from '@/components/Maintenance/Maintenance'
-import { useApproveTransactionState } from '@/state/slices/approveTransaction/hooks'
-import { useBridgeTransactionState } from '@/state/slices/bridgeTransaction/hooks'
+import {
+  executeApproveTxn,
+  useApproveTransactionState,
+} from '@/state/slices/approveTransaction/hooks'
+import {
+  executeBridgeTxn,
+  useBridgeTransactionState,
+} from '@/state/slices/bridgeTransaction/hooks'
 import { Widget } from '@/components/Widget'
 
+const mockBridgeActions = jest.fn()
 const mockAvailableBalance = jest.fn((_props?: unknown) => null)
 
 jest.mock('ethers', () => ({
@@ -44,7 +51,26 @@ jest.mock('@/hooks/useThemeVariables')
 jest.mock('@/state/slices/bridgeTransaction/hooks')
 jest.mock('@/state/slices/approveTransaction/hooks')
 jest.mock('@/components/Receipt', () => ({ Receipt: () => null }))
-jest.mock('@/components/BridgeButton', () => ({ BridgeButton: () => null }))
+jest.mock('@/components/BridgeButton', () => ({
+  BridgeButton: ({
+    usdcFundingProvider,
+    onRefreshFunding,
+    handleBridge,
+    handleApprove,
+  }: {
+    handleBridge: () => Promise<void>
+    handleApprove: () => Promise<void>
+    usdcFundingProvider?: string
+    onRefreshFunding?: () => void
+  }) => {
+    mockBridgeActions({ handleBridge, handleApprove })
+    return usdcFundingProvider ? (
+      <button disabled={!onRefreshFunding} onClick={onRefreshFunding}>
+        {usdcFundingProvider}
+      </button>
+    ) : null
+  },
+}))
 jest.mock('@/components/AvailableBalance', () => ({
   AvailableBalance: (props: unknown) => mockAvailableBalance(props),
 }))
@@ -255,6 +281,182 @@ describe('Widget quote refresh wiring', () => {
     jest.useRealTimers()
     jest.restoreAllMocks()
     jest.clearAllMocks()
+  })
+
+  it('only offers funding for the connected wallet and current origin chain', () => {
+    mockQuoteState.bridgeQuote = createQuote()
+    const renderFunding = () => (
+      <Web3Context.Provider
+        value={{
+          web3Provider: {
+            connectedAddress: '0xAB',
+            networkId: 1,
+            signer: null,
+            provider: null,
+          },
+          setWeb3Provider: jest.fn() as any,
+        }}
+      >
+        <Widget customTheme={{} as any} usdcFundingProvider="bitpont" />
+      </Web3Context.Provider>
+    )
+    mockWalletState.balancesFetchStatus = 'valid'
+    const view = render(renderFunding())
+    expect(screen.queryByText('bitpont')).toBeNull()
+    mockWalletState.balanceRequest = { address: '0xcd', chainId: 1 }
+    view.rerender(renderFunding())
+    expect(screen.queryByText('bitpont')).toBeNull()
+    mockWalletState.balanceRequest = { address: '0xab', chainId: 8453 }
+    view.rerender(renderFunding())
+    expect(screen.queryByText('bitpont')).toBeNull()
+    mockWalletState.balanceRequest = { address: '0xab', chainId: 1 }
+    view.rerender(renderFunding())
+    expect(screen.getByText('bitpont')).toBeInTheDocument()
+    mockWalletState.balancesFetchStatus = 'loading'
+    view.rerender(renderFunding())
+    expect(screen.queryByText('bitpont')).toBeNull()
+  })
+
+  it.each([
+    ['bridge', 'wallet', 0, 0],
+    ['bridge', 'disconnect', 0, 0],
+    ['bridge', 'origin', 0, 0],
+    ['bridge', 'network', 0, 0],
+    ['bridge', 'unmount', 0, 0],
+    ['bridge', 'spender', 1, 0],
+    ['bridge', 'token', 1, 0],
+    ['bridge', 'unchanged', 1, 1],
+    ['approval', 'wallet', 0, 0],
+    ['approval', 'spender', 0, 0],
+    ['approval', 'unchanged', 0, 1],
+  ])(
+    'after %s confirmation, respect a %s change during the wait',
+    async (kind, change, balances, allowances) => {
+      const signer = {}
+      const wallet = (connectedAddress = '0xAB', networkId = 1) => (
+        <Web3Context.Provider
+          value={{
+            web3Provider: {
+              connectedAddress,
+              networkId,
+              signer,
+              provider: null,
+            },
+            setWeb3Provider: jest.fn(),
+          }}
+        >
+          <Widget customTheme={{} as any} />
+        </Web3Context.Provider>
+      )
+      mockBridgeState.debouncedInputAmount = '1'
+      mockQuoteState.bridgeQuote = createQuote({
+        quoteAddress: '0xAB',
+        routerAddress: '0x01',
+        tx: { to: '0x01', data: '0x02' },
+      })
+      let confirm!: (action: unknown) => void
+      const receipt = new Promise((resolve) => {
+        confirm = resolve
+      })
+      const bridge = kind === 'bridge'
+      const thunk = bridge ? executeBridgeTxn : executeApproveTxn
+      ;(thunk as unknown as jest.Mock).mockReturnValueOnce(receipt)
+      if (bridge) {
+        ;(
+          executeBridgeTxn.fulfilled.match as unknown as jest.Mock
+        ).mockReturnValueOnce(true)
+      }
+      const view = render(wallet())
+      const actions =
+        mockBridgeActions.mock.calls[mockBridgeActions.mock.calls.length - 1][0]
+      const pending = bridge ? actions.handleBridge() : actions.handleApprove()
+      expect(dispatchMock).toHaveBeenCalledWith(receipt)
+      if (change === 'origin') mockBridgeState.originChainId = 2
+      if (change === 'token')
+        mockBridgeState.originToken = { ...token, addresses: { 1: '0x03' } }
+      if (change === 'spender')
+        mockQuoteState.bridgeQuote = {
+          ...mockQuoteState.bridgeQuote,
+          routerAddress: '0x03',
+        }
+      if (change === 'unmount') view.unmount()
+      else if (change === 'wallet') {
+        view.rerender(wallet('0xCD'))
+        expect(fetchAndStoreTokenBalancesMock).toHaveBeenLastCalledWith(
+          expect.objectContaining({ address: '0xCD' })
+        )
+      } else if (change === 'disconnect') view.rerender(wallet(''))
+      else view.rerender(wallet('0xAB', change === 'network' ? 2 : 1))
+      fetchAndStoreTokenBalancesMock.mockClear()
+      fetchAndStoreAllowanceMock.mockClear()
+      await act(async () => {
+        confirm({ payload: bridge ? { txHash: '0x12' } : { hash: '0x12' } })
+        await pending
+      })
+      expect(fetchAndStoreTokenBalancesMock).toHaveBeenCalledTimes(balances)
+      expect(fetchAndStoreAllowanceMock).toHaveBeenCalledTimes(allowances)
+    }
+  )
+
+  it('refreshes both the current wallet and the quote without clearing the input', () => {
+    const originProvider = { _network: { chainId: 1 } }
+    ;(useSynapseContext as jest.Mock).mockReturnValue({
+      synapseSDK: {},
+      synapseProviders: [originProvider],
+    })
+    mockWalletState.balancesFetchStatus = 'valid'
+    mockWalletState.balanceRequest = { address: '0xab', chainId: 1 }
+    const renderFunding = () => (
+      <Web3Context.Provider
+        value={{
+          web3Provider: {
+            connectedAddress: '0xAB',
+            networkId: 1,
+            signer: null,
+            provider: null,
+          },
+          setWeb3Provider: jest.fn() as any,
+        }}
+      >
+        <Widget customTheme={{} as any} usdcFundingProvider="bitpont" />
+      </Web3Context.Provider>
+    )
+    const view = render(renderFunding())
+    fireEvent.change(screen.getByPlaceholderText('0'), {
+      target: { value: '2' },
+    })
+    act(() => {
+      jest.advanceTimersByTime(300)
+    })
+    mockQuoteState.bridgeQuote = createQuote({
+      requestId: 1,
+      quoteAddress: '0xAB',
+      tx: { to: '0x01', data: '0x02' },
+    })
+    view.rerender(renderFunding())
+    fetchAndStoreTokenBalancesMock.mockClear()
+    fetchBridgeQuoteMock.mockClear()
+    fireEvent.click(screen.getByText('bitpont'))
+    expect(fetchAndStoreTokenBalancesMock).toHaveBeenCalledTimes(1)
+    expect(fetchAndStoreTokenBalancesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: '0xAB',
+        chainId: 1,
+        signerOrProvider: originProvider,
+      })
+    )
+    expect(fetchBridgeQuoteMock).toHaveBeenCalledTimes(1)
+    expect(fetchBridgeQuoteMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        connectedAddress: '0xAB',
+        debouncedInputAmount: '2',
+        requestId: 2,
+      })
+    )
+    expect(screen.getByDisplayValue('2')).toBeInTheDocument()
+    mockWalletState.balancesFetchStatus = 'invalid'
+    view.rerender(renderFunding())
+    expect(screen.queryByText('bitpont')).toBeNull()
   })
 
   it('keeps manual input above the native safe max available to the user', () => {

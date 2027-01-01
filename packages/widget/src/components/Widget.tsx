@@ -1,6 +1,7 @@
 import {
   useMemo,
   useEffect,
+  useLayoutEffect,
   useContext,
   useCallback,
   useRef,
@@ -8,6 +9,7 @@ import {
 } from 'react'
 import {
   type BridgeableToken,
+  type BridgeProps,
   type Chain,
   type CustomThemeVariables,
 } from 'types'
@@ -32,7 +34,7 @@ import {
   setProtocolName,
 } from '@/state/slices/bridge/reducer'
 import { useBridgeState } from '@/state/slices/bridge/hooks'
-import { setIsWalletPending } from '@/state/slices/wallet/reducer'
+import { FetchState, setIsWalletPending } from '@/state/slices/wallet/reducer'
 import {
   fetchAndStoreAllowance,
   fetchAndStoreTokenBalances,
@@ -80,6 +82,7 @@ interface WidgetProps {
   targetTokens?: BridgeableToken[]
   targetChainIds?: number[]
   protocolName?: string
+  usdcFundingProvider?: BridgeProps['usdcFundingProvider']
 }
 
 const formatReceiptAmount = (
@@ -99,6 +102,7 @@ export const Widget = ({
   targetChainIds,
   targetTokens,
   protocolName,
+  usdcFundingProvider,
 }: WidgetProps) => {
   const dispatch = useAppDispatch()
   const currentSDKRequestID = useRef(0)
@@ -150,7 +154,8 @@ export const Widget = ({
 
   const { bridgeQuote, isLoading } = useBridgeQuoteState()
   const { isInputValid, hasValidSelections } = useValidations()
-  const { isWalletPending } = useWalletState()
+  const { isWalletPending, balanceRequest, balancesFetchStatus } =
+    useWalletState()
   const tokenBalance = useCurrentTokenBalance()
 
   const { bridgeTxnStatus } = useBridgeTransactionState()
@@ -221,8 +226,7 @@ export const Widget = ({
     }
   }, [dispatch, inputAmount])
 
-  /** Fetch token balances when signer/address connected */
-  useEffect(() => {
+  const refreshBalances = useCallback(() => {
     if (!signer && !originChainProvider) return
     if (originChainId && allTokens && connectedAddress) {
       dispatch(
@@ -234,10 +238,19 @@ export const Widget = ({
         })
       )
     }
-  }, [originChainId, allTokens, connectedAddress, signer, originChainProvider])
+  }, [
+    dispatch,
+    originChainId,
+    allTokens,
+    connectedAddress,
+    signer,
+    originChainProvider,
+  ])
+
+  useEffect(refreshBalances, [refreshBalances])
 
   /** Fetch and store token allowance */
-  useEffect(() => {
+  const refreshAllowance = useCallback(() => {
     if (
       connectedAddress &&
       originToken?.addresses[originChainId] !== ZeroAddress &&
@@ -254,11 +267,50 @@ export const Widget = ({
       )
     }
   }, [
-    originToken?.routeSymbol,
+    dispatch,
+    originToken,
+    originChainProvider,
+    provider,
     originChainId,
     connectedAddress,
     bridgeQuote?.routerAddress,
   ])
+
+  useEffect(refreshAllowance, [refreshAllowance])
+
+  // An old transaction can finish after a new wallet's balance read starts.
+  // Never let its completion create a newer request for the previous wallet.
+  const reads = {
+    address: connectedAddress?.toLowerCase(),
+    originChainId,
+    networkId,
+    token: originToken?.addresses[originChainId],
+    spender: bridgeQuote?.routerAddress,
+    refreshBalances,
+    refreshAllowance,
+  }
+  const activeReads = useRef<typeof reads | null>(null)
+  useLayoutEffect(() => {
+    activeReads.current = reads
+    return () => {
+      activeReads.current = null
+    }
+  })
+
+  const refreshAfterConfirmation = (kind: 'approval' | 'bridge') => {
+    const current = activeReads.current
+    if (
+      !current?.address ||
+      current.address !== reads.address ||
+      current.originChainId !== reads.originChainId ||
+      current.networkId !== reads.networkId
+    )
+      return
+    if (kind === 'bridge') current.refreshBalances()
+    if (current.token === reads.token && current.spender === reads.spender) {
+      current.refreshAllowance()
+    }
+  }
 
   const fetchAndStoreBridgeQuote = useCallback(async () => {
     currentSDKRequestID.current += 1
@@ -368,15 +420,7 @@ export const Widget = ({
 
       /** Fetch allowance on successful approval tx */
       if (tx?.payload?.hash || tx?.payload?.transactionHash) {
-        dispatch(
-          fetchAndStoreAllowance({
-            spenderAddress: bridgeQuote?.routerAddress,
-            ownerAddress: connectedAddress,
-            chainId: originChainId,
-            token: originToken,
-            provider: originChainProvider ?? provider,
-          })
-        )
+        refreshAfterConfirmation('approval')
       }
     } catch (error) {
       console.error(`[Synapse Widget] Error while approving token: `, error)
@@ -418,23 +462,7 @@ export const Widget = ({
 
         /** Fetch balance/allowance on successful bridge tx */
         if (tx?.txHash) {
-          dispatch(
-            fetchAndStoreTokenBalances({
-              address: connectedAddress,
-              chainId: originChainId,
-              tokens: allTokens,
-              signerOrProvider: originChainProvider ?? signer,
-            })
-          )
-          dispatch(
-            fetchAndStoreAllowance({
-              spenderAddress: bridgeQuote?.routerAddress,
-              ownerAddress: connectedAddress,
-              chainId: originChainId,
-              token: originToken,
-              provider: originChainProvider ?? provider,
-            })
-          )
+          refreshAfterConfirmation('bridge')
         }
       }
     } catch (error) {
@@ -469,6 +497,25 @@ export const Widget = ({
     bridgeQuote !== EMPTY_BRIDGE_QUOTE &&
     isCurrentRequestedQuote &&
     hasMatchingConnectedQuote
+
+  // The disabled balance state also covers empty inputs and pending balance reads.
+  const canOfferFunding =
+    balancesFetchStatus === FetchState.VALID &&
+    !!connectedAddress &&
+    balanceRequest?.address.toLowerCase() === connectedAddress.toLowerCase() &&
+    balanceRequest.chainId === originChainId &&
+    tokenBalance.rawBalance != null &&
+    !isWalletPending &&
+    !isLoading &&
+    inputAmount === debouncedInputAmount &&
+    hasValidSelections &&
+    hasMatchingReceiptQuoteSelection &&
+    bridgeQuote?.outputAmount > 0n
+
+  const refreshFunding = () => {
+    refreshBalances()
+    void fetchAndStoreBridgeQuote()
+  }
 
   const destinationValue = useMemo(() => {
     if (isLoading) {
@@ -610,6 +657,14 @@ export const Widget = ({
         />
         <BridgeButton
           originChain={CHAINS_BY_ID[originChainId]}
+          usdcFundingProvider={
+            canOfferFunding ? usdcFundingProvider : undefined
+          }
+          onRefreshFunding={
+            canOfferFunding && (originChainProvider || signer)
+              ? refreshFunding
+              : undefined
+          }
           isValidQuote={isValidBridgeQuote}
           handleApprove={executeApproval}
           handleBridge={executeBridge}
